@@ -4,6 +4,7 @@ Os valores em uso ficam no `<style>` de `public/index.html` (página pública) e
 
 ## Identidade
 
+- Fonte Manrope servida pelo próprio site (`public/manrope.woff2`, licença OFL ao lado).
 - Página pública: Manrope, sem fotos, hero tipográfico e seções que alternam preto, branco e cinza claro `--bg` #f5f5f7.
 - Azul `--r` #3366ff é a cor de ação. O degradê ciano, azul e violeta (`--r3`, `--r`, `--r2`) é destaque pontual.
 - O azul é proposital: diferencia a SEMAD do Ouvidoria Intelligence, que é vermelho. Não volte para o vermelho.

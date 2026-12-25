@@ -43,7 +43,7 @@ else{
  const fotos=await mkdtemp(join(tmpdir(),'verify-semad-')),navegador=await chromium.launch();
  try{
   const ctx=await navegador.newContext({viewport:{width:1280,height:800}});ctx.setDefaultTimeout(8000);
-  await ctx.route(u=>u.origin!==site,r=>r.abort()); // fontes externas
+  const externos=[];await ctx.route(u=>u.origin!==site,r=>{externos.push(r.request().url());return r.abort();});
   const erros=[];ctx.on('weberror',e=>erros.push(e.error().message));
   const page=await ctx.newPage();
   const passo=async(nome,fn)=>{await fn();console.log('ok  '+nome);};
@@ -133,6 +133,7 @@ else{
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),rota+' rola para o lado');
    }
   });
+  assert.deepEqual(externos,[],'pedidos a outros sites');
   assert.deepEqual(erros,[],'erros de JavaScript na página');
   console.log('\nTudo certo. Capturas em '+fotos);codigo=0;
  }catch(e){console.error(e);}

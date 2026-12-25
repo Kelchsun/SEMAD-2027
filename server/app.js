@@ -5,7 +5,7 @@ import {activities} from './config.js';
 import {err,validateRegistration,certificatePage,messagePage,sendEmail} from './helpers.js';
 import {database} from './supabase.js';
 import {authenticate,allowed,cookies,sessionCookies} from './auth.js';
-export const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+export const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const activity=x=>{if(!activities.some(a=>a.id===x))throw err('Selecione uma palestra válida.');return x;};
 async function input(req){if(Number(req.headers.get('content-length'))>12000)throw err('Dados excedem o limite permitido.',413);const text=await req.text();if(text.length>12000)throw err('Dados excedem o limite permitido.',413);try{const d=JSON.parse(text);if(!d||typeof d!=='object'||Array.isArray(d))throw 0;return d;}catch{throw err('Dados inválidos.');}}
