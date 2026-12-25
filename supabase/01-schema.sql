@@ -19,6 +19,8 @@ create table if not exists public.semad_certificates(
  id uuid primary key default gen_random_uuid(),registration_id uuid not null references public.semad_registrations(id),activity_id text not null references public.semad_activities(id),
  issued_at timestamptz not null default now(),issued_by text not null,issuer text not null,hours numeric not null check(hours>0 and hours<=24),
  email_state text not null default 'not_sent' check(email_state in ('not_sent','accepted','failed')),email_error text,revoked boolean not null default false,unique(registration_id,activity_id));
+create index if not exists semad_attendance_activity_idx on public.semad_attendance(activity_id);
+create index if not exists semad_certificates_activity_idx on public.semad_certificates(activity_id);
 create table if not exists public.semad_audit(id uuid primary key default gen_random_uuid(),action text not null,subject text not null,actor text not null,created_at timestamptz not null default now());
 create index if not exists semad_audit_date_idx on public.semad_audit(created_at desc);
 create table if not exists public.semad_rate_limits(key text primary key,count integer not null,expires timestamptz not null);
@@ -52,14 +54,19 @@ create or replace function public.semad_overview() returns jsonb language sql se
  select jsonb_build_object('total',(select count(*) from public.semad_registrations),'duplicates',(select count(*) from public.semad_audit where action='duplicate_blocked'),'settings',coalesce((select jsonb_agg(to_jsonb(s)) from public.semad_activity_settings s),'[]'::jsonb));
 $$;
 
+-- Busca sem diferenciar maiúsculas nem acentos.
+create or replace function public.semad_plain(p_text text) returns text language sql immutable set search_path='' as $$
+ select lower(regexp_replace(normalize(p_text,nfd),'[\u0300-\u036f]','','g'));
+$$;
+
 create or replace function public.semad_list(p_activity text,p_query text,p_status text,p_page integer) returns jsonb language sql set search_path='' as $$
- with listing as (
+ with search as (select public.semad_plain(btrim(p_query)) q),listing as (
  select r.id,r.name,r.email,r.profile,r.created_at,coalesce(a.status,'unchecked') status,a.checked_at,a.checked_by,c.id certificate_id,c.revoked,c.email_state
  from public.semad_registrations r
  left join public.semad_attendance a on a.registration_id=r.id and a.activity_id=p_activity
  left join public.semad_certificates c on c.registration_id=r.id and c.activity_id=p_activity
  ),filtered as (
- select * from listing where (strpos(lower(name),lower(p_query))>0 or strpos(email,lower(p_query))>0 or id::text=p_query) and (p_status='all' or status=p_status)
+ select listing.* from listing,search where (strpos(public.semad_plain(name),q)>0 or strpos(email,q)>0 or (length(q)>=8 and starts_with(id::text,q))) and (p_status='all' or status=p_status)
  ),paged as (select * from filtered order by name,id limit 50 offset greatest(0,least(p_page,10000))*50),
  summary as (select status,count(*) count from listing group by status)
  select jsonb_build_object('rows',coalesce((select jsonb_agg(to_jsonb(p)) from paged p),'[]'::jsonb),'summary',coalesce((select jsonb_agg(to_jsonb(s)) from summary s),'[]'::jsonb),'total',(select count(*) from filtered),'page',p_page);

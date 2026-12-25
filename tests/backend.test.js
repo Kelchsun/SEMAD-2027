@@ -57,6 +57,12 @@ test('attendance per lecture, atomic issue, no Resend requirement, PDF HTML and 
  await call('/api/admin/attendance',{id,activity,status:'present'},auth);const next=await issue();assert.equal(next.status,200);assert.notEqual(next.data.id,c.data.id);assert.equal((await call(c.data.url)).status,404);
  assert.ok((await call('/api/admin/audit',undefined,auth)).data.length>0);
 });
+test('admin search ignores case, accents and outer spaces, and accepts the short id',async()=>{
+ const {id}=(await call('/api/registrations',{...reg(),name:'João Conceição'})).data;await call('/api/registrations',{...reg(),name:'ÉRICA Müller'});
+ const find=async q=>(await call('/api/admin/registrations?activity=dia15-1&q='+encodeURIComponent(q),undefined,auth)).data.rows.map(r=>r.name);
+ for(const q of ['João','joao','CONCEICAO',' conceição ','Joa\u0303o',id,id.toUpperCase(),id.slice(0,8)])assert.deepEqual(await find(q),['João Conceição'],q);
+ assert.deepEqual(await find('erica mu'),['ÉRICA Müller']);assert.deepEqual(await find(id.slice(0,7)),[]);assert.ok((await find('')).length>2);
+});
 test('Supabase transport uses secret only server-side; opaque keys are not JWTs',async()=>{
  const calls=[];const mock=async(url,opt)=>{calls.push({url,opt});return Response.json(url.includes('/auth/')?actor:{total:0});};
  const client=database(env,mock);await client.rpc('semad_overview');await client.request('/auth/v1/user',{publicKey:true,token:'user-jwt'});
