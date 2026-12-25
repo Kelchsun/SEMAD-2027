@@ -10,7 +10,7 @@ export function database(env,fetcher=fetch){
   let res;try{res=await fetcher(base+path,{method:method||(data?'POST':'GET'),headers,body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(15000),cache:'no-store'});}catch{throw err('Não foi possível conectar ao Supabase. Tente novamente.',503);}
   const result=await res.json().catch(()=>null);
   if(!res.ok){
-   if(path.startsWith('/auth/'))throw err('E-mail ou senha inválidos, sessão expirada ou conta ainda não confirmada.',401);
+   if(path.startsWith('/auth/')){if(res.status>=500||res.status===429)throw err('Login indisponível no momento. Tente novamente em instantes.',503);throw err('E-mail ou senha inválidos, sessão expirada ou conta ainda não confirmada.',401);}
    if(result?.message?.includes('presence_required'))throw err('Certificados são permitidos apenas para presenças confirmadas.',409);
    if(result?.message?.includes('settings_required'))throw err('Confirme as condições de certificação desta palestra antes de emitir.',409);
    if(result?.code==='23503')throw err('Inscrição ou palestra não encontrada.',404);

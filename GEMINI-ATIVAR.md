@@ -69,7 +69,7 @@ Mensagens de erro:
 
 ## 6. Uso e privacidade
 
-Até 500 caracteres por pergunta e 7 mensagens recentes. Máximo de 6 perguntas/IP/minuto, 30/minuto no total e 200 tentativas/dia por padrão. Os limites são compartilhados no Supabase. Falhas de provedor e rede também contam para evitar tentativas ilimitadas. Não são feitas novas tentativas automáticas nem fallback para OpenAI.
+Até 500 caracteres por pergunta e 5 mensagens recentes. Máximo de 6 perguntas/IP/minuto, 30/minuto no total e 200 tentativas/dia por padrão. Os limites são compartilhados no Supabase. Falhas de provedor e rede também contam para evitar tentativas ilimitadas. Não são feitas novas tentativas automáticas nem fallback para OpenAI.
 
 As mensagens são enviadas ao Google; na modalidade gratuita, podem ser usadas para melhorar os produtos do Google, conforme os termos aplicáveis. O aviso no chat foi atualizado. Não informe dados pessoais e revise o aviso de privacidade do evento antes de abrir o chat ao público.
 

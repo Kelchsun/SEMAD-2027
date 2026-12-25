@@ -2,7 +2,7 @@ import {validateMessages,answerChat} from './chat.js';
 import {readFile} from 'node:fs/promises';
 import {createHmac} from 'node:crypto';
 import {activities} from './config.js';
-import {err,validateRegistration,certificatePage,sendEmail} from './helpers.js';
+import {err,validateRegistration,certificatePage,messagePage,sendEmail} from './helpers.js';
 import {database} from './supabase.js';
 import {authenticate,allowed,cookies,sessionCookies} from './auth.js';
 export const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
@@ -46,7 +46,7 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
    setCookies(sessionCookies(tokens,url.protocol==='https:'));return respond({ok:true});
   }
   if(path==='/api/logout'&&req.method==='POST'){
-   const c=cookies(req);if(c.semad_access){try{await db.request('/auth/v1/logout',{publicKey:true,token:c.semad_access,method:'POST'});}catch{}}
+   const c=cookies(req);if(c.semad_access){try{await db.request('/auth/v1/logout?scope=local',{publicKey:true,token:c.semad_access,method:'POST'});}catch{}}
    setCookies(sessionCookies(null,url.protocol==='https:'));return respond({ok:true});
   }
   if(path==='/api/registrations'&&req.method==='POST'){
@@ -87,7 +87,7 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
     const c=await db.rpc('semad_issue',{p_id:x.id,p_activity:x.activity,p_actor:u.email});
     if(!c?.id)throw err('O banco não confirmou a emissão.',503);
     if(x.action==='send'){
-     try{await sendEmail(env,c,activities.find(a=>a.id===x.activity),site);await db.rpc('semad_email_result',{p_id:c.id,p_state:'accepted',p_error:null,p_actor:u.email});}
+     try{await sendEmail(env,fetcher,c,activities.find(a=>a.id===x.activity),site);await db.rpc('semad_email_result',{p_id:c.id,p_state:'accepted',p_error:null,p_actor:u.email});}
      catch(e){await db.rpc('semad_email_result',{p_id:c.id,p_state:'failed',p_error:e.message?.slice(0,300)||'Falha no envio',p_actor:u.email});throw e;}
     }
     return respond({id:c.id,url:'/certificado/'+c.id,sent:x.action==='send'});
@@ -100,6 +100,9 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
    return respond(certificatePage(c,a,site||url.origin),200,'text/html; charset=utf-8',{'x-robots-tag':'noindex, nofollow'});
   }
   throw err('Página ou endpoint não encontrado.',404);
- }catch(e){return respond({message:e.status?e.message:'Ocorreu uma falha no servidor. Nenhuma operação foi confirmada. Tente novamente.'},e.status||500);}
+ }catch(e){
+  const message=e.status?e.message:'Ocorreu uma falha no servidor. Nenhuma operação foi confirmada. Tente novamente.',status=e.status||500;
+  return req.method==='GET'&&!new URL(req.url).pathname.startsWith('/api/')?respond(messagePage(message),status,'text/html; charset=utf-8'):respond({message},status);
+ }
  };
 }

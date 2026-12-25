@@ -95,7 +95,7 @@ cl.querySelectorAll(".ch button").forEach(b=>b.onclick=()=>{$("ci").value=b.text
 cf.onsubmit=async e=>{e.preventDefault();const t=$("ci").value.trim();if(!t||cb)return;$("ci").value="";cl.querySelector(".ch")?.remove();add(t,"u");
  if(!CONFIG.chatUrl){add("O assistente só funciona quando o site roda com o servidor. Consulte a seção Dúvidas.","a");return}
  CH.push({role:"user",content:t});cb=true;$("cs").disabled=true;const w=typing();
- try{const r=await fetch(CONFIG.chatUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mensagens:CH.slice(-7)})});const j=await r.json();if(!r.ok)throw new Error(j.message||"O assistente não conseguiu responder. Consulte Dúvidas.");
+ try{const r=await fetch(CONFIG.chatUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mensagens:CH.slice(-5)})});const j=await r.json();if(!r.ok)throw new Error(j.message||"O assistente não conseguiu responder. Consulte Dúvidas.");
   w.remove();add(j.resposta,"a");CH.push({role:"assistant",content:j.resposta});if(j.escalou)add("Essa informação ainda não foi divulgada. A organização vai publicá-la no site.","n")}
  catch(error){w.remove();add(error instanceof TypeError?"Falha de conexão. Consulte Dúvidas ou tente novamente.":error.message,"a");CH.pop()}
  cb=false;$("cs").disabled=false;if(!small.matches)$("ci").focus()};
@@ -106,7 +106,7 @@ function stat(c,t){ST.className="st show "+c;ST.textContent=t;ST.focus()}
 function setErr(id,msg,el){$("e-"+id).textContent=msg?"Erro: "+msg:"";el.setAttribute("aria-invalid",!!msg)}
 function validate(){let first=null;const bad=(id,el,m)=>{setErr(id,m,el);if(m&&!first)first=el};
  const n=F.nome.value.trim(),em=F.email.value.trim();
- bad("nome",F.nome,n.length<3?"informe seu nome completo.":"");
+ bad("nome",F.nome,n.length<3||!n.includes(" ")?"informe seu nome completo.":"");
  bad("email",F.email,!em?"informe seu e-mail.":!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)?"e-mail em formato inválido. Exemplo: nome@dominio.com.":"");
  bad("perfil",F.perfil,F.perfil.value?"":"selecione seu perfil.");
  bad("priv",$("priv"),$("priv").checked?"":"confirme que leu o aviso de privacidade.");
@@ -120,7 +120,7 @@ F.addEventListener("submit",async e=>{e.preventDefault();if(busy)return;ST.class
  try{const r=await fetch(CONFIG.apiUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
   let j={};try{j=await r.json()}catch{}
   if(r.ok&&j.id){F.hidden=true;$("rc").classList.add("show");stepsDone();$("rc-id").textContent=j.id;$("rc-n").textContent=d.name;$("rc-e").textContent=d.email;$("rc").scrollIntoView({block:"center"})}
-  else if(r.status===409)stat("bad","Este e-mail já está inscrito na SEMAD 2027. Se foi você, use o comprovante anterior.");
+  else if(r.status===409)stat("bad","Este e-mail já está inscrito na SEMAD 2027. A inscrição original foi mantida. Se perdeu o comprovante, informe nome e e-mail à organização.");
   else if(r.status===422&&j.campos){for(const k in j.campos){const el=F[k];if($("e-"+k))setErr(k,j.campos[k],el)}stat("bad","Corrija os campos indicados e envie novamente.")}
   else if(r.status===429)stat("bad","Muitas tentativas. Aguarde alguns minutos e tente de novo.");
   else stat("bad",j.message||"Não foi possível gravar sua inscrição. Seus dados continuam no formulário: tente novamente.")}

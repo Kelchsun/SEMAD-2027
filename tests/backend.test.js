@@ -4,14 +4,14 @@ import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {makeApp} from '../server/app.js';
 import {database} from '../server/supabase.js';
-const pg=new PGlite();let seq=0;const origin='https://semad2027.vercel.app';
+const pg=new PGlite();let seq=0,logouts=0;const origin='https://semad2027.vercel.app';
 const env={SITE_URL:origin,ADMIN_EMAILS:'admin@example.com',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_test',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test'};
 const actor={id:'a4c39d80-cb38-4ad7-8f47-b09aa046f92f',email:'admin@example.com'};
 const db={async rpc(name,data={}){assert.match(name,/^semad_[a-z_]+$/);const values=Object.values(data);const keys=Object.keys(data);try{return (await pg.query(`select public.${name}(${keys.map((k,i)=>k+' => $'+(i+1)).join(',')}) as result`,values)).rows[0].result;}catch(e){if(e.message.includes('presence_required'))throw Object.assign(new Error('Presença obrigatória'),{status:409});if(e.message.includes('settings_required'))throw Object.assign(new Error('Condições obrigatórias'),{status:409});throw e;}},async request(path,opt={}){
  if(path==='/auth/v1/token?grant_type=password'){if(opt.data.password!=='valid')throw Object.assign(new Error('Inválido'),{status:401});return {access_token:'valid',refresh_token:'refresh',expires_in:3600,user:opt.data.email==='admin@example.com'?actor:{...actor,email:opt.data.email}};}
  if(path==='/auth/v1/token?grant_type=refresh_token'){if(opt.data.refresh_token!=='refresh')throw Object.assign(new Error('Inválido'),{status:401});return {access_token:'valid',refresh_token:'refresh2',user:actor};}
  if(path==='/auth/v1/user'){if(opt.token==='valid')return actor;if(opt.token==='outsider')return {...actor,email:'outsider@example.com'};throw Object.assign(new Error('Inválido'),{status:401});}
- if(path==='/auth/v1/logout')return null;
+ if(path==='/auth/v1/logout?scope=local'){logouts++;return null;}
  if(path.startsWith('/rest/v1/semad_audit?')&&path.includes('&action=neq.duplicate_blocked&'))return (await pg.query("select action,subject,actor,created_at from public.semad_audit where action<>'duplicate_blocked' order by created_at desc limit 100")).rows;
  throw Error('Unexpected '+path);
 }};
@@ -41,19 +41,19 @@ test('Supabase login, HTTP-only cookies, authorization, spoofed headers and refr
  assert.equal((await call('/api/admin/overview',undefined,{cookie:'semad_access=forged'})).status,401);
  const refresh=await call('/api/session',undefined,{cookie:'semad_access=expired; semad_refresh=refresh'});assert.equal(refresh.status,200);assert.equal(refresh.headers.getSetCookie().length,2);
  assert.equal((await call('/admin')).status,303);assert.equal((await call('/admin',undefined,auth)).status,200);
- const logout=await call('/api/logout',{},auth);assert.ok(logout.headers.getSetCookie().every(x=>x.includes('Max-Age=0')));
+ const logout=await call('/api/logout',{},auth);assert.ok(logout.headers.getSetCookie().every(x=>x.includes('Max-Age=0')));assert.equal(logouts,1);
 });
 test('attendance per lecture, atomic issue, no Resend requirement, PDF HTML and revocation',async()=>{
  const r=await call('/api/registrations',reg()),id=r.data.id,activity='dia15-1';assert.equal(r.status,201);
  const issue=()=>call('/api/admin/certificates',{id,activity,action:'issue'},auth);
  assert.equal((await issue()).status,409);
  await call('/api/admin/attendance',{id,activity,status:'present'},auth);assert.equal((await issue()).status,409);
- assert.equal((await call('/api/admin/settings',{activity,confirmed:true,hours:2,issuer:'Organização SEMAD'},auth)).status,200);
+ assert.equal((await call('/api/admin/settings',{activity,confirmed:true,hours:1.5,issuer:'Organização SEMAD'},auth)).status,200);
  const c=await issue();assert.equal(c.status,200);assert.equal((await issue()).data.id,c.data.id);
- const link=await call(c.data.url);assert.equal(link.status,200);assert.match(link.data,/Pessoa de Teste/);assert.match(link.data,/Imprimir \/ salvar PDF/);
+ const link=await call(c.data.url);assert.equal(link.status,200);assert.match(link.data,/Pessoa de Teste/);assert.match(link.data,/1,5 hora/);assert.match(link.data,/Imprimir \/ salvar PDF/);
  const other=await call('/api/admin/registrations?activity=dia15-2&q='+id,undefined,auth);assert.equal(other.data.rows[0].status,'unchecked');
  assert.equal((await call('/api/admin/certificates',{id,activity,action:'send'},auth)).status,503);
- await call('/api/admin/attendance',{id,activity,status:'absent'},auth);assert.equal((await call(c.data.url)).status,404);assert.equal((await issue()).status,409);
+ await call('/api/admin/attendance',{id,activity,status:'absent'},auth);const revoked=await call(c.data.url);assert.equal(revoked.status,404);assert.match(revoked.headers.get('content-type'),/html/);assert.match(revoked.data,/revogado/);assert.equal((await issue()).status,409);
  await call('/api/admin/attendance',{id,activity,status:'present'},auth);const next=await issue();assert.equal(next.status,200);assert.notEqual(next.data.id,c.data.id);assert.equal((await call(c.data.url)).status,404);
  assert.ok((await call('/api/admin/audit',undefined,auth)).data.length>0);
 });

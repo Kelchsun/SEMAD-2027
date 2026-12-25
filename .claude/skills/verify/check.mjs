@@ -105,6 +105,7 @@ else{
    await page.route(lista,r=>r.fulfill({status:503,json:{message:'Banco fora do ar'}}));
    await page.selectOption('#activity-select','dia17-1');await page.locator('#admin-status',{hasText:'Banco fora do ar'}).waitFor();
    assert.equal(await linhas.count(),0,'linhas antigas depois da falha');
+   await page.click('#refresh');await page.waitForTimeout(300);assert.equal(await page.locator('#admin-status').innerText(),'Banco fora do ar');
    await page.unroute(lista);await page.selectOption('#activity-select','dia15-1');await linhas.waitFor();
   });
   await passo('tirar a presença revoga o certificado',async()=>{
