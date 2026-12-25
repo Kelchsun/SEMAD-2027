@@ -73,6 +73,8 @@ else{
   await passo('assistente responde',async()=>{
    await page.click('#co');await page.fill('#ci','Quando acontece?');await page.click('#cs');
    await page.locator('#cl',{hasText:'15 a 19 de março de 2027'}).waitFor();
+   await page.route('**/api/chat',r=>r.fulfill({status:504,contentType:'text/html',body:'An error occurred'}));
+   await page.fill('#ci','E o local?');await page.click('#cs');await page.locator('#cl',{hasText:'O assistente não conseguiu responder'}).waitFor();await page.unroute('**/api/chat');
   });
   await passo('painel exige login e recusa senha errada',async()=>{
    await page.goto(site+'/admin');assert.equal(new URL(page.url()).pathname,'/login');

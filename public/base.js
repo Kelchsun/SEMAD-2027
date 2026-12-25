@@ -95,7 +95,7 @@ cl.querySelectorAll(".ch button").forEach(b=>b.onclick=()=>{$("ci").value=b.text
 cf.onsubmit=async e=>{e.preventDefault();const t=$("ci").value.trim();if(!t||cb)return;$("ci").value="";cl.querySelector(".ch")?.remove();add(t,"u");
  if(!CONFIG.chatUrl){add("O assistente só funciona quando o site roda com o servidor. Consulte a seção Dúvidas.","a");return}
  CH.push({role:"user",content:t});cb=true;$("cs").disabled=true;const w=typing();
- try{const r=await fetch(CONFIG.chatUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mensagens:CH.slice(-5)})});const j=await r.json();if(!r.ok)throw new Error(j.message||"O assistente não conseguiu responder. Consulte Dúvidas.");
+ try{const r=await fetch(CONFIG.chatUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mensagens:CH.slice(-5)})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.resposta)throw new Error(j.message||"O assistente não conseguiu responder. Consulte Dúvidas.");
   w.remove();add(j.resposta,"a");CH.push({role:"assistant",content:j.resposta});if(j.escalou)add("Essa informação ainda não foi divulgada. A organização vai publicá-la no site.","n")}
  catch(error){w.remove();add(error instanceof TypeError?"Falha de conexão. Consulte Dúvidas ou tente novamente.":error.message,"a");CH.pop()}
  cb=false;$("cs").disabled=false;if(!small.matches)$("ci").focus()};
