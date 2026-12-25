@@ -22,11 +22,15 @@ const app=makeApp({env,db});
 async function call(path,data,{cookie='',ip,origin:requestOrigin=origin,headers={}}={}){const r=await app(new Request(origin+path,{method:data?'POST':'GET',headers:{origin:requestOrigin,'content-type':'application/json','x-vercel-forwarded-for':ip||String(++seq),cookie,...headers},body:data?JSON.stringify(data):undefined}));const text=await r.text();return {status:r.status,headers:r.headers,data:r.headers.get('content-type').startsWith('application/json')?JSON.parse(text):text};}
 const auth={cookie:'semad_access=valid'};
 const reg=()=>({name:'Pessoa de Teste',email:`p${++seq}@example.com`,profile:'Estudante da UFRRJ',privacy:true,marketing:false,interests:[],elapsed:10000,key:randomBytes(16).toString('hex')});
-before(async()=>{await pg.exec('create role anon; create role authenticated; create role service_role bypassrls;');const sql=await readFile('supabase/01-schema.sql','utf8');await pg.exec(sql);await pg.exec(sql);const chatSql=await readFile('supabase/02-chat.sql','utf8');await pg.exec(chatSql);await pg.exec(chatSql);});
+// Como no Supabase: tudo o que nasce em public já vem liberado para anon e authenticated. É o script que precisa fechar.
+before(async()=>{await pg.exec('create role anon; create role authenticated; create role service_role bypassrls; alter default privileges in schema public grant all on tables to anon,authenticated,service_role; alter default privileges in schema public grant all on functions to anon,authenticated,service_role;');const sql=await readFile('supabase/01-schema.sql','utf8');await pg.exec(sql);await pg.exec(sql);const chatSql=await readFile('supabase/02-chat.sql','utf8');await pg.exec(chatSql);await pg.exec(chatSql);});
 after(()=>pg.close());
 test('migration idempotence, no anonymous or authenticated table/RPC access',async()=>{
  assert.equal((await pg.query('select count(*) n from public.semad_activities')).rows[0].n,10);
  for(const role of ['anon','authenticated']){await pg.exec('set role '+role);try{await assert.rejects(()=>pg.query('select * from public.semad_registrations'),/permission denied/);await assert.rejects(()=>pg.query('select public.semad_overview()'),/permission denied/);}finally{await pg.exec('reset role');}}
+ assert.deepEqual((await pg.query("select relname from pg_class where relkind='r' and relnamespace='public'::regnamespace and not relrowsecurity")).rows,[]);
+ assert.deepEqual((await pg.query("select p.oid::regprocedure::text f from pg_proc p,unnest(array['anon','authenticated']) r where p.pronamespace='public'::regnamespace and has_function_privilege(r,p.oid,'execute')")).rows,[]);
+ assert.deepEqual((await pg.query("select c.relname from pg_class c,unnest(array['anon','authenticated']) r where c.relkind='r' and c.relnamespace='public'::regnamespace and has_table_privilege(r,c.oid,'select,insert,update,delete,truncate')")).rows,[]);
  await pg.exec('set role service_role');assert.ok((await pg.query('select public.semad_overview() x')).rows[0].x);await pg.exec('reset role');
 });
 test('registration confirms persistence, normalization and duplicate concurrent attempts',async()=>{const x=reg();x.email='Mixed@Example.com ';const results=await Promise.all([call('/api/registrations',x),call('/api/registrations',{...x,key:reg().key,email:'mixed@example.com'})]);assert.deepEqual(results.map(x=>x.status).sort(),[201,409]);assert.equal((await pg.query("select count(*) n from public.semad_registrations where email='mixed@example.com'")).rows[0].n,1);assert.equal((await db.rpc('semad_overview')).duplicates,1);});
@@ -37,6 +41,9 @@ test('retry from the same form returns the same receipt; the e-mail alone never 
  const same=await call('/api/registrations',{...x,email:'outro-'+x.email});assert.equal(same.status,201);assert.notEqual(same.data.id,first.data.id);
  for(const key of [undefined,'','x'.repeat(32),{}])assert.equal((await call('/api/registrations',{...reg(),key})).status,400);
  assert.equal((await pg.query('select count(*) n from public.semad_registrations where email=$1',[x.email])).rows[0].n,1);
+});
+test('a tab opened before the deploy is told to reload, not to wait',async()=>{
+ const {elapsed,key,...x}=reg(),r=await call('/api/registrations',{...x,startedAt:Date.now()-60000});assert.equal(r.status,400);assert.match(r.data.message,/Recarregue a página/);
 });
 test('minimum time uses elapsed time, never the device clock',async()=>{
  const {elapsed,...x}=reg();assert.equal((await call('/api/registrations',{...x,elapsed,startedAt:Date.now()+300000})).status,201);
@@ -73,10 +80,10 @@ test('attendance per lecture, atomic issue, no Resend requirement, PDF HTML and 
  assert.ok((await call('/api/admin/audit',undefined,auth)).data.length>0);
 });
 test('admin search ignores case, accents and outer spaces, and accepts the short id',async()=>{
- const {id}=(await call('/api/registrations',{...reg(),name:'João Conceição'})).data;await call('/api/registrations',{...reg(),name:'ÉRICA Müller'});
+ const {id}=(await call('/api/registrations',{...reg(),name:'João Conceição'})).data;await call('/api/registrations',{...reg(),name:'ÉRICA Müller',email:'müller@example.com'});
  const find=async q=>(await call('/api/admin/registrations?activity=dia15-1&q='+encodeURIComponent(q),undefined,auth)).data.rows.map(r=>r.name);
  for(const q of ['João','joao','CONCEICAO',' conceição ','Joa\u0303o',id,id.toUpperCase(),id.slice(0,8)])assert.deepEqual(await find(q),['João Conceição'],q);
- assert.deepEqual(await find('erica mu'),['ÉRICA Müller']);assert.deepEqual(await find(id.slice(0,7)),[]);assert.ok((await find('')).length>2);
+ for(const q of ['erica mu','müller@example.com'])assert.deepEqual(await find(q),['ÉRICA Müller'],q);assert.deepEqual(await find(id.slice(0,7)),[]);assert.ok((await find('')).length>2);
 });
 test('honeypot, content type, body size, settings limits and login rate limit',async()=>{
  assert.equal((await call('/api/registrations',{...reg(),website:'http://spam.test'})).status,400);

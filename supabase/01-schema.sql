@@ -68,7 +68,7 @@ create or replace function public.semad_list(p_activity text,p_query text,p_stat
  left join public.semad_attendance a on a.registration_id=r.id and a.activity_id=p_activity
  left join public.semad_certificates c on c.registration_id=r.id and c.activity_id=p_activity
  ),filtered as (
- select listing.* from listing,search where (strpos(public.semad_plain(name),q)>0 or strpos(email,q)>0 or (length(q)>=8 and starts_with(id::text,q))) and (p_status='all' or status=p_status)
+ select listing.* from listing,search where (strpos(public.semad_plain(name),q)>0 or strpos(public.semad_plain(email),q)>0 or (length(q)>=8 and starts_with(id::text,q))) and (p_status='all' or status=p_status)
  ),paged as (select * from filtered order by name,id limit 50 offset greatest(0,least(p_page,10000))*50),
  summary as (select status,count(*) count from listing group by status)
  select jsonb_build_object('rows',coalesce((select jsonb_agg(to_jsonb(p)) from paged p),'[]'::jsonb),'summary',coalesce((select jsonb_agg(to_jsonb(s)) from summary s),'[]'::jsonb),'total',(select count(*) from filtered),'page',p_page);
