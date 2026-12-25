@@ -171,7 +171,8 @@ if(!RM){
  document.querySelectorAll(".tile").forEach(t=>{const g=e=>{const r=t.getBoundingClientRect();t.style.setProperty("--mx",e.clientX-r.left+"px");t.style.setProperty("--my",e.clientY-r.top+"px")};
   t.addEventListener("pointermove",g,{passive:true});t.addEventListener("pointerdown",e=>{g(e);t.classList.add("tap");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("tap"),900)},{passive:true})});
  // Sem mouse: a luz do hero passeia sozinha acompanhando a inclinação da rolagem.
- if(!FINE){const au=document.querySelector(".hero .aura");let a=0;(function drift(){a+=.006;au.style.setProperty("--ax",Math.sin(a)*5+"vmax");au.style.setProperty("--ay",Math.cos(a*.8)*4+"vmax");requestAnimationFrame(drift)})()}
+ if(!FINE){const au=document.querySelector(".hero .aura");let a=0,raf;const drift=()=>{a+=.006;au.style.setProperty("--ax",Math.sin(a)*5+"vmax");au.style.setProperty("--ay",Math.cos(a*.8)*4+"vmax");raf=requestAnimationFrame(drift)};
+  new IntersectionObserver(es=>{cancelAnimationFrame(raf);if(es.at(-1).isIntersecting)drift()}).observe(heroSec)}
 }
 if(FINE&&!RM){
  // Botões principais atraídos pelo cursor.
