@@ -50,7 +50,8 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
    setCookies(sessionCookies(null,url.protocol==='https:'));return respond({ok:true});
   }
   if(path==='/api/registrations'&&req.method==='POST'){
-   await rate('registration',8);const x=validateRegistration(await input(req));const r=await db.rpc('semad_register',{p_data:{...x,privacy:true}});
+   await rate('registration',60); // rede do campus e celulares dividem o mesmo IP
+   const x=validateRegistration(await input(req));const r=await db.rpc('semad_register',{p_data:{...x,privacy:true}});
    if(r?.duplicate)throw err('Não foi criada outra inscrição. O cadastro original desse e-mail foi mantido.',409);
    if(!r?.id)throw err('O banco não confirmou a gravação. Tente novamente.',503);
    return respond(r,201);
@@ -68,7 +69,7 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
     const filter=url.searchParams.get('status')||'all';if(!['all','present','absent','unchecked'].includes(filter))throw err('Filtro inválido.');
     return respond(await db.rpc('semad_list',{p_activity:activity(url.searchParams.get('activity')),p_query:(url.searchParams.get('q')||'').slice(0,120),p_status:filter,p_page:Math.max(0,Math.min(10000,Math.floor(Number(url.searchParams.get('page'))||0)))}));
    }
-   if(path==='/api/admin/audit'&&req.method==='GET')return respond(await db.request('/rest/v1/semad_audit?select=action,subject,actor,created_at&order=created_at.desc&limit=100'));
+   if(path==='/api/admin/audit'&&req.method==='GET')return respond(await db.request('/rest/v1/semad_audit?select=action,subject,actor,created_at&action=neq.duplicate_blocked&order=created_at.desc&limit=100'));
    if(req.method!=='POST')throw err('Rota não encontrada.',404);
    const x=await input(req);activity(x.activity);
    if(path==='/api/admin/settings'){

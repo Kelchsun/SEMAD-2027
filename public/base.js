@@ -101,7 +101,7 @@ cf.onsubmit=async e=>{e.preventDefault();const t=$("ci").value.trim();if(!t||cb)
  cb=false;$("cs").disabled=false;if(!small.matches)$("ci").focus()};
 // inscrição
 $("pv-r").textContent=CONFIG.privacidade.responsavel;$("pv-p").textContent=CONFIG.privacidade.retencao;
-const F=$("f"),ST=$("st"),GO=$("go"),startedAt=Date.now();let busy=false;
+const F=$("f"),ST=$("st"),GO=$("go");let busy=false;
 function stat(c,t){ST.className="st show "+c;ST.textContent=t;ST.focus()}
 function setErr(id,msg,el){$("e-"+id).textContent=msg?"Erro: "+msg:"";el.setAttribute("aria-invalid",!!msg)}
 function validate(){let first=null;const bad=(id,el,m)=>{setErr(id,m,el);if(m&&!first)first=el};
@@ -114,7 +114,7 @@ function validate(){let first=null;const bad=(id,el,m)=>{setErr(id,m,el);if(m&&!
 F.addEventListener("submit",async e=>{e.preventDefault();if(busy)return;ST.className="st";
  if(!validate())return;
  const d={name:F.nome.value.trim(),email:F.email.value.trim(),profile:F.perfil.value,course:F.curso.value.trim(),institution:F.instituicao.value.trim(),
-  interests:[...F.querySelectorAll("[name=temas]:checked")].map(x=>x.value),privacy:true,marketing:F.divulgacao.checked,website:F.site.value,startedAt};
+  interests:[...F.querySelectorAll("[name=temas]:checked")].map(x=>x.value),privacy:true,marketing:F.divulgacao.checked,website:F.site.value,elapsed:performance.now()};
  if(!CONFIG.apiUrl){stat("info","Modo de demonstração: o servidor de inscrições não está configurado e nada foi gravado. Seus dados são válidos, mas a inscrição não foi registrada.");return}
  busy=true;GO.disabled=true;GO.textContent="Enviando…";
  try{const r=await fetch(CONFIG.apiUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});

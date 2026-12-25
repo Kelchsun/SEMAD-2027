@@ -32,7 +32,7 @@ Este site guarda dados de pessoas reais. Na dúvida entre conveniência e prote�
 ## Riscos aceitos
 
 - Quem tem o link de um certificado vê o nome, a atividade e o código. É o que permite conferir a autenticidade. O código é aleatório e a página pede para não ser indexada.
-- A resposta de e-mail duplicado revela que aquele e-mail está inscrito. O limite de tentativas reduz a consulta em massa.
+- A resposta de e-mail duplicado revela que aquele e-mail está inscrito. O limite de tentativas reduz a consulta em massa. São 60 envios por minuto por IP, escolha consciente: o Wi-Fi do campus e as operadoras de celular põem muita gente no mesmo IP, e um limite baixo barrava uma turma inteira.
 - O texto digitado no chat vai para o Google. O aviso pede para não informar dados pessoais.
 - Endereços de Preview não gravam no backend de produção. É proposital.
 

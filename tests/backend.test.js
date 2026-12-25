@@ -12,13 +12,13 @@ const db={async rpc(name,data={}){assert.match(name,/^semad_[a-z_]+$/);const val
  if(path==='/auth/v1/token?grant_type=refresh_token'){if(opt.data.refresh_token!=='refresh')throw Object.assign(new Error('Inválido'),{status:401});return {access_token:'valid',refresh_token:'refresh2',user:actor};}
  if(path==='/auth/v1/user'){if(opt.token==='valid')return actor;if(opt.token==='outsider')return {...actor,email:'outsider@example.com'};throw Object.assign(new Error('Inválido'),{status:401});}
  if(path==='/auth/v1/logout')return null;
- if(path.startsWith('/rest/v1/semad_audit?'))return (await pg.query('select action,subject,actor,created_at from public.semad_audit order by created_at desc limit 100')).rows;
+ if(path.startsWith('/rest/v1/semad_audit?')&&path.includes('&action=neq.duplicate_blocked&'))return (await pg.query("select action,subject,actor,created_at from public.semad_audit where action<>'duplicate_blocked' order by created_at desc limit 100")).rows;
  throw Error('Unexpected '+path);
 }};
 const app=makeApp({env,db});
 async function call(path,data,{cookie='',ip,origin:requestOrigin=origin,headers={}}={}){const r=await app(new Request(origin+path,{method:data?'POST':'GET',headers:{origin:requestOrigin,'content-type':'application/json','x-vercel-forwarded-for':ip||String(++seq),cookie,...headers},body:data?JSON.stringify(data):undefined}));const text=await r.text();return {status:r.status,headers:r.headers,data:r.headers.get('content-type').startsWith('application/json')?JSON.parse(text):text};}
 const auth={cookie:'semad_access=valid'};
-const reg=()=>({name:'Pessoa de Teste',email:`p${++seq}@example.com`,profile:'Estudante da UFRRJ',privacy:true,marketing:false,interests:[],startedAt:Date.now()-10000});
+const reg=()=>({name:'Pessoa de Teste',email:`p${++seq}@example.com`,profile:'Estudante da UFRRJ',privacy:true,marketing:false,interests:[],elapsed:10000});
 before(async()=>{await pg.exec('create role anon; create role authenticated; create role service_role bypassrls;');const sql=await readFile('supabase/01-schema.sql','utf8');await pg.exec(sql);await pg.exec(sql);const chatSql=await readFile('supabase/02-chat.sql','utf8');await pg.exec(chatSql);await pg.exec(chatSql);});
 after(()=>pg.close());
 test('migration idempotence, no anonymous or authenticated table/RPC access',async()=>{
@@ -29,7 +29,7 @@ test('migration idempotence, no anonymous or authenticated table/RPC access',asy
 test('registration confirms persistence, normalization and duplicate concurrent attempts',async()=>{const x=reg();x.email='Mixed@Example.com ';const results=await Promise.all([call('/api/registrations',x),call('/api/registrations',{...x,email:'mixed@example.com'})]);assert.deepEqual(results.map(x=>x.status).sort(),[201,409]);assert.equal((await pg.query("select count(*) n from public.semad_registrations where email='mixed@example.com'")).rows[0].n,1);assert.equal((await db.rpc('semad_overview')).duplicates,1);});
 test('validation, csrf, unconfigured database and rate limit do not confirm success',async()=>{
  const x=reg();assert.equal((await call('/api/registrations',{...x,privacy:false})).status,400);assert.equal((await call('/api/registrations',{...x,email:'invalid'})).status,400);assert.equal((await call('/api/registrations',x,{origin:'https://attacker.test'})).status,403);
- for(let i=0;i<8;i++)assert.equal((await call('/api/registrations',{...reg(),privacy:false},{ip:'rate-test'})).status,400);
+ for(let i=0;i<60;i++)assert.equal((await call('/api/registrations',{...reg(),privacy:false},{ip:'rate-test'})).status,400);
  assert.equal((await call('/api/registrations',reg(),{ip:'rate-test'})).status,429);
  const r=await makeApp({env:{SITE_URL:origin}})(new Request(origin+'/api/registrations',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(reg())}));assert.equal(r.status,503);assert.equal((await r.json()).id,undefined);
 });

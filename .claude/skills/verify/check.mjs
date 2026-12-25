@@ -27,7 +27,7 @@ globalThis.fetch=async(url,opt={})=>{
  if(path==='/auth/v1/token')return data.email===ADMIN&&data.password===SENHA?Response.json({access_token:'valido',refresh_token:'r',expires_in:3600,user}):Response.json({},{status:400});
  if(path==='/auth/v1/user')return opt.headers.Authorization==='Bearer valido'?Response.json(user):Response.json({},{status:401});
  if(path==='/auth/v1/logout')return new Response(null,{status:204});
- if(path==='/rest/v1/semad_audit')return Response.json((await pg.query('select action,subject,actor,created_at from public.semad_audit order by created_at desc limit 100')).rows);
+ if(path==='/rest/v1/semad_audit'&&url.searchParams.get('action')==='neq.duplicate_blocked')return Response.json((await pg.query("select action,subject,actor,created_at from public.semad_audit where action<>'duplicate_blocked' order by created_at desc limit 100")).rows);
  const rpc=path.match(/^\/rest\/v1\/rpc\/(semad_[a-z_]+)$/);
  if(!rpc)throw Error('Rota do banco inesperada: '+path);
  try{
@@ -93,6 +93,19 @@ else{
    assert.match(await aba.locator('main').innerText(),new RegExp(NOME));
    await aba.screenshot({path:join(fotos,'certificado.png')});await aba.close();
    await page.locator('#registrations-body a',{hasText:'Abrir'}).waitFor();await page.screenshot({path:join(fotos,'painel.png')});
+  });
+  await passo('trocar de palestra com a lista lenta ou fora do ar não grava na palestra errada',async()=>{
+   const lista='**/api/admin/registrations?*',linhas=page.locator('.attendance-select');let liberar;
+   await page.route(lista,async r=>{await new Promise(ok=>liberar=ok);await r.continue();});
+   await page.selectOption('#activity-select','dia16-1');await page.waitForTimeout(200);
+   assert.equal(await linhas.count(),0,'linhas da palestra anterior ainda clicáveis');
+   liberar();await linhas.waitFor();await page.unroute(lista);
+   await page.selectOption('.attendance-select','present');await page.locator('#admin-status',{hasText:'Presença atualizada'}).waitFor();
+   assert.deepEqual((await pg.query("select activity_id from public.semad_attendance where status='present' order by 1")).rows.map(r=>r.activity_id),['dia15-1','dia16-1']);
+   await page.route(lista,r=>r.fulfill({status:503,json:{message:'Banco fora do ar'}}));
+   await page.selectOption('#activity-select','dia17-1');await page.locator('#admin-status',{hasText:'Banco fora do ar'}).waitFor();
+   assert.equal(await linhas.count(),0,'linhas antigas depois da falha');
+   await page.unroute(lista);await page.selectOption('#activity-select','dia15-1');await linhas.waitFor();
   });
   await passo('tirar a presença revoga o certificado',async()=>{
    await page.selectOption('.attendance-select','absent');await page.click('#confirm-save');
