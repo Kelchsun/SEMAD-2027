@@ -25,4 +25,4 @@ Site da Semana Acadêmica de Administração da UFRRJ, de 15 a 19 de março de 2
 
 ## Onde mudar a programação
 
-Quatro lugares precisam combinar: `CONFIG.dias` em `public/base.js`, `public/config.js`, `server/config.js` e `supabase/01-schema.sql`. Mantenha os IDs (`dia15-1` etc.): as presenças apontam para eles.
+Três lugares precisam combinar: `CONFIG.dias` em `public/base.js`, `server/config.js` e `supabase/01-schema.sql`. O `npm test` confere. Mantenha os IDs (`dia15-1` etc.): as presenças apontam para eles.

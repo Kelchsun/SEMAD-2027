@@ -67,7 +67,7 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
   if(path==='/api/session'&&req.method==='GET'){const u=await authenticate(req,db,env,setCookies);return respond({admin:true,email:u.email,emailReady:emailReady()});}
   if(path.startsWith('/api/admin/')){
    const u=await authenticate(req,db,env,setCookies);
-   if(path==='/api/admin/overview'&&req.method==='GET')return respond({...await db.rpc('semad_overview'),emailReady:emailReady()});
+   if(path==='/api/admin/overview'&&req.method==='GET')return respond({...await db.rpc('semad_overview'),activities,emailReady:emailReady()});
    if(path==='/api/admin/registrations'&&req.method==='GET'){
     const filter=url.searchParams.get('status')||'all';if(!['all','present','absent','unchecked'].includes(filter))throw err('Filtro inválido.');
     return respond(await db.rpc('semad_list',{p_activity:activity(url.searchParams.get('activity')),p_query:(url.searchParams.get('q')||'').slice(0,120),p_status:filter,p_page:Math.max(0,Math.min(10000,Math.floor(Number(url.searchParams.get('page'))||0)))}));
