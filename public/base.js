@@ -1,6 +1,6 @@
 
 const CONFIG={
- apiUrl:"/api/registrations",chatUrl:"/api/chat",                       // inscrições conectadas ao banco; assistente sem serviço configurado
+ apiUrl:"/api/registrations",chatUrl:"/api/chat",
  start:"2027-03-15T00:00:00-03:00",              // provisório: início do dia 15/03 (Brasília)
  end:"2027-03-19T23:59:59-03:00",
  privacidade:{responsavel:"[PENDENTE: definir responsável e contato]",retencao:"[PENDENTE: definir prazo de retenção]"},
@@ -93,20 +93,19 @@ function add(t,w){const d=document.createElement("p");d.className="m "+w;d.textC
 function typing(){const d=document.createElement("p");d.className="m a typing";d.setAttribute("aria-label","O assistente está digitando");d.innerHTML="<i></i><i></i><i></i>";cl.append(d);cl.scrollTop=cl.scrollHeight;return d}
 cl.querySelectorAll(".ch button").forEach(b=>b.onclick=()=>{$("ci").value=b.textContent;cf.requestSubmit()});
 cf.onsubmit=async e=>{e.preventDefault();const t=$("ci").value.trim();if(!t||cb)return;$("ci").value="";cl.querySelector(".ch")?.remove();add(t,"u");
- if(!CONFIG.chatUrl){add("O assistente só funciona quando o site roda com o servidor. Consulte a seção Dúvidas.","a");return}
  CH.push({role:"user",content:t});cb=true;$("cs").disabled=true;const w=typing();
- try{const r=await fetch(CONFIG.chatUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mensagens:CH.slice(-7)})});const j=await r.json();if(!r.ok)throw new Error(j.message||"O assistente não conseguiu responder. Consulte Dúvidas.");
-  w.remove();add(j.resposta,"a");CH.push({role:"assistant",content:j.resposta});if(j.escalou)add("Essa informação ainda não foi divulgada. A organização vai publicá-la no site.","n")}
+ try{const r=await fetch(CONFIG.chatUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mensagens:CH.slice(-5)})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.resposta)throw new Error(j.message||"O assistente não conseguiu responder. Consulte Dúvidas.");
+  w.remove();add(j.resposta,"a");CH.push({role:"assistant",content:j.resposta});}
  catch(error){w.remove();add(error instanceof TypeError?"Falha de conexão. Consulte Dúvidas ou tente novamente.":error.message,"a");CH.pop()}
  cb=false;$("cs").disabled=false;if(!small.matches)$("ci").focus()};
 // inscrição
 $("pv-r").textContent=CONFIG.privacidade.responsavel;$("pv-p").textContent=CONFIG.privacidade.retencao;
-const F=$("f"),ST=$("st"),GO=$("go"),startedAt=Date.now();let busy=false;
+const F=$("f"),ST=$("st"),GO=$("go"),key=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>p2(b.toString(16))).join("");let busy=false;
 function stat(c,t){ST.className="st show "+c;ST.textContent=t;ST.focus()}
 function setErr(id,msg,el){$("e-"+id).textContent=msg?"Erro: "+msg:"";el.setAttribute("aria-invalid",!!msg)}
 function validate(){let first=null;const bad=(id,el,m)=>{setErr(id,m,el);if(m&&!first)first=el};
  const n=F.nome.value.trim(),em=F.email.value.trim();
- bad("nome",F.nome,n.length<3?"informe seu nome completo.":"");
+ bad("nome",F.nome,n.length<3||!n.includes(" ")?"informe seu nome completo.":"");
  bad("email",F.email,!em?"informe seu e-mail.":!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)?"e-mail em formato inválido. Exemplo: nome@dominio.com.":"");
  bad("perfil",F.perfil,F.perfil.value?"":"selecione seu perfil.");
  bad("priv",$("priv"),$("priv").checked?"":"confirme que leu o aviso de privacidade.");
@@ -114,14 +113,12 @@ function validate(){let first=null;const bad=(id,el,m)=>{setErr(id,m,el);if(m&&!
 F.addEventListener("submit",async e=>{e.preventDefault();if(busy)return;ST.className="st";
  if(!validate())return;
  const d={name:F.nome.value.trim(),email:F.email.value.trim(),profile:F.perfil.value,course:F.curso.value.trim(),institution:F.instituicao.value.trim(),
-  interests:[...F.querySelectorAll("[name=temas]:checked")].map(x=>x.value),privacy:true,marketing:F.divulgacao.checked,website:F.site.value,startedAt};
- if(!CONFIG.apiUrl){stat("info","Modo de demonstração: o servidor de inscrições não está configurado e nada foi gravado. Seus dados são válidos, mas a inscrição não foi registrada.");return}
+  interests:[...F.querySelectorAll("[name=temas]:checked")].map(x=>x.value),privacy:true,marketing:F.divulgacao.checked,website:F.site.value,key,elapsed:performance.now()};
  busy=true;GO.disabled=true;GO.textContent="Enviando…";
  try{const r=await fetch(CONFIG.apiUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
   let j={};try{j=await r.json()}catch{}
-  if(r.ok&&j.id){F.hidden=true;$("rc").classList.add("show");stepsDone();$("rc-id").textContent=j.id;$("rc-n").textContent=d.name;$("rc-e").textContent=d.email;$("rc").scrollIntoView({block:"center"})}
-  else if(r.status===409)stat("bad","Este e-mail já está inscrito na SEMAD 2027. Se foi você, use o comprovante anterior.");
-  else if(r.status===422&&j.campos){for(const k in j.campos){const el=F[k];if($("e-"+k))setErr(k,j.campos[k],el)}stat("bad","Corrija os campos indicados e envie novamente.")}
+  if(r.ok&&j.id){F.hidden=true;$("rc").classList.add("show");stepsDone();$("rc-id").textContent=j.id;$("rc-n").textContent=j.name;$("rc-e").textContent=d.email;$("rc").scrollIntoView({block:"center"})}
+  else if(r.status===409)stat("bad","Este e-mail já está inscrito na SEMAD 2027. A inscrição original foi mantida. Se perdeu o comprovante, informe nome e e-mail à organização.");
   else if(r.status===429)stat("bad","Muitas tentativas. Aguarde alguns minutos e tente de novo.");
   else stat("bad",j.message||"Não foi possível gravar sua inscrição. Seus dados continuam no formulário: tente novamente.")}
  catch{stat("bad","Falha de conexão. Seus dados continuam no formulário: verifique a internet e tente novamente.")}
@@ -171,7 +168,8 @@ if(!RM){
  document.querySelectorAll(".tile").forEach(t=>{const g=e=>{const r=t.getBoundingClientRect();t.style.setProperty("--mx",e.clientX-r.left+"px");t.style.setProperty("--my",e.clientY-r.top+"px")};
   t.addEventListener("pointermove",g,{passive:true});t.addEventListener("pointerdown",e=>{g(e);t.classList.add("tap");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("tap"),900)},{passive:true})});
  // Sem mouse: a luz do hero passeia sozinha acompanhando a inclinação da rolagem.
- if(!FINE){const au=document.querySelector(".hero .aura");let a=0;(function drift(){a+=.006;au.style.setProperty("--ax",Math.sin(a)*5+"vmax");au.style.setProperty("--ay",Math.cos(a*.8)*4+"vmax");requestAnimationFrame(drift)})()}
+ if(!FINE){const au=document.querySelector(".hero .aura");let a=0,raf;const drift=()=>{a+=.006;au.style.setProperty("--ax",Math.sin(a)*5+"vmax");au.style.setProperty("--ay",Math.cos(a*.8)*4+"vmax");raf=requestAnimationFrame(drift)};
+  new IntersectionObserver(es=>{cancelAnimationFrame(raf);if(es.at(-1).isIntersecting)drift()}).observe(heroSec)}
 }
 if(FINE&&!RM){
  // Botões principais atraídos pelo cursor.

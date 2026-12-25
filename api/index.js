@@ -9,10 +9,11 @@ export default async function handler(req,res){
   const headers=new Headers();for(const [key,value] of Object.entries(req.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join(','):String(value));
   let body;
   if(!['GET','HEAD'].includes(req.method)){
-   if(req.body!==undefined)body=typeof req.body==='string'||Buffer.isBuffer(req.body)?req.body:JSON.stringify(req.body);
+   let parsed;try{parsed=req.body;}catch{parsed='';} // a Vercel lança erro ao ler um JSON inválido
+   if(parsed!==undefined)body=typeof parsed==='string'||Buffer.isBuffer(parsed)?parsed:JSON.stringify(parsed);
    else {const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>12000){res.statusCode=413;res.end('Dados excedem o limite.');return;}chunks.push(chunk);}body=Buffer.concat(chunks);}
   }
-  const result=await makeApp()(new Request(target,{method:req.method,headers,body}));
+  const result=await makeApp()(new Request(target,{method:req.method==='HEAD'?'GET':req.method,headers,body}));
   res.statusCode=result.status;
   for(const [key,value] of result.headers)if(key!=='set-cookie')res.setHeader(key,value);
   const cookies=result.headers.getSetCookie();if(cookies.length)res.setHeader('Set-Cookie',cookies);

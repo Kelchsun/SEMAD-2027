@@ -1,6 +1,6 @@
 # SEMAD 2027 — Vercel + Supabase
 
-Este é o projeto completo para GitHub/Vercel, com o visual do HTML fornecido, inscrições reais, login Supabase e painel de presença/certificados. Não exige domínio próprio para hospedar, registrar inscrições ou baixar certificados. Resend é opcional.
+Este é o projeto completo para GitHub/Vercel, com inscrições reais, login Supabase e painel de presença/certificados. Não exige domínio próprio para hospedar, registrar inscrições ou baixar certificados. Resend é opcional.
 
 ## Assistente Gemini
 
@@ -53,44 +53,11 @@ Marque as chaves secretas como Sensitive quando disponível. Não envie chaves a
 
 O painel informa que o envio está indisponível, mas permite emitir, abrir e salvar PDF. Não é preciso inventar valores para essas variáveis. O código não envia e-mail de confirmação da inscrição.
 
-## 3. Enviar o pacote inteiro ao GitHub
+## 3. Atualizar o código
 
-1. Extraia o ZIP no computador.
-2. Abra a pasta extraída: você deve ver `api`, `server`, `public`, `supabase`, `package.json` e `vercel.json` no mesmo nível.
-3. Abra no GitHub o repositório que está conectado ao seu projeto Vercel.
-4. Clique em **Add file > Upload files**.
-5. Arraste as pastas e arquivos de DENTRO da pasta extraída. Não envie somente o ZIP e não coloque tudo dentro de uma pasta extra na raiz do repositório.
-6. Preserve a estrutura de diretórios.
-7. Clique em **Commit changes** na branch conectada à Vercel (na sua captura, `main`).
+O projeto fica neste repositório do GitHub, conectado à Vercel. Trabalhe em uma branch: nada vai ao ar antes do merge na `main`. Nunca envie `.env.local`, senhas ou chaves.
 
-A página principal agora fica em `public/index.html`; o backend fica em `api/index.js`. O antigo `index.html` sozinho na raiz não contém o sistema completo. Não inclua `.env.local`, senhas ou chaves no upload.
-
-Estrutura principal esperada no GitHub:
-
-```text
-api/index.js
-server/app.js
-server/auth.js
-server/supabase.js
-server/config.js
-server/helpers.js
-server/admin.html
-server/login.html
-server/local.js
-public/index.html
-public/base.js
-public/style.css
-public/admin.js
-public/login.js
-public/print.js
-public/config.js
-supabase/01-schema.sql
-tests/backend.test.js
-package.json
-package-lock.json
-vercel.json
-README.md
-```
+Mudança em `supabase/*.sql` não se aplica sozinha: rode o arquivo de novo no SQL Editor, como na seção 1. O site continua funcionando antes disso, sem as melhorias que dependem do SQL.
 
 ## 4. Configurar e publicar na Vercel
 
@@ -140,11 +107,11 @@ A aceitação pelo provedor não comprova entrega nem leitura. Não são simulad
 
 ## 7. Conteúdo e privacidade antes da abertura pública
 
-O layout, as imagens e o texto da base foram preservados. A programação é provisória. Confirme local, formato, horários, palestrantes, condições de participação e certificação.
+A programação é provisória. Confirme local, formato, horários, palestrantes, condições de participação e certificação.
 
 Edite o responsável pelos dados e o prazo de retenção em `CONFIG.privacidade`, dentro de `public/base.js`. Não deixe os campos PENDENTE após a abertura das inscrições ao público.
 
-Para alterar a grade: `server/config.js` e `public/config.js` controlam o painel; `CONFIG.dias` em `public/base.js` controla a grade pública da base. Mantenha os IDs existentes para preservar presenças. As dez atividades no SQL são prévia temática; nenhuma certificação vem liberada.
+Para alterar a grade: `server/config.js` controla o painel e `CONFIG.dias` em `public/base.js` controla a grade pública. Mantenha os IDs existentes para preservar presenças; `npm test` confere se os três lugares combinam. As dez atividades no SQL são prévia temática; nenhuma certificação vem liberada.
 
 ## 8. Executar e testar no computador
 
@@ -160,15 +127,9 @@ Os testes usam PostgreSQL local em WASM (PGlite), separado do seu banco. A únic
 Para rodar com seu Supabase: crie `.env.local` na raiz, preenchendo as variáveis do `.env.example` e usando `SITE_URL=http://localhost:3000` somente no computador. Então:
 
 ```sh
-node --env-file=.env.local server/local.js
+npm run dev
 ```
 
 Abra `http://localhost:3000`. Não publique `.env.local`.
-
-## Verificações realizadas e limites
-
-Passaram dez testes automatizados que executam o SQL em PostgreSQL local e verificam migração repetida, bloqueio de privilégios anônimos/autenticados, cadastro persistido, e-mails normalizados, duplicidade, validação, limite de tentativas, CSRF, login, cookies HttpOnly/Secure, renovação de sessão, autorização, presença por palestra, emissão, ausência de Resend e revogação.
-
-Sem acesso às suas contas, não foi feito deploy na sua Vercel nem execução no seu Supabase. O transporte de autenticação Supabase foi testado com respostas simuladas e seus cabeçalhos foram conferidos; o login com suas credenciais será validado após seu deploy. Não houve envio de e-mails reais. Não foi possível validar o visual pelo navegador nesta execução.
 
 Referências técnicas: https://vercel.com/docs/functions/runtimes/node-js e https://supabase.com/docs/guides/getting-started/api-keys.

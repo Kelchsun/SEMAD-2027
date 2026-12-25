@@ -2,10 +2,10 @@ import {validateMessages,answerChat} from './chat.js';
 import {readFile} from 'node:fs/promises';
 import {createHmac} from 'node:crypto';
 import {activities} from './config.js';
-import {err,validateRegistration,certificatePage,sendEmail} from './helpers.js';
+import {err,validateRegistration,certificatePage,messagePage,sendEmail} from './helpers.js';
 import {database} from './supabase.js';
 import {authenticate,allowed,cookies,sessionCookies} from './auth.js';
-export const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+export const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const activity=x=>{if(!activities.some(a=>a.id===x))throw err('Selecione uma palestra válida.');return x;};
 async function input(req){if(Number(req.headers.get('content-length'))>12000)throw err('Dados excedem o limite permitido.',413);const text=await req.text();if(text.length>12000)throw err('Dados excedem o limite permitido.',413);try{const d=JSON.parse(text);if(!d||typeof d!=='object'||Array.isArray(d))throw 0;return d;}catch{throw err('Dados inválidos.');}}
@@ -46,11 +46,15 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
    setCookies(sessionCookies(tokens,url.protocol==='https:'));return respond({ok:true});
   }
   if(path==='/api/logout'&&req.method==='POST'){
-   const c=cookies(req);if(c.semad_access){try{await db.request('/auth/v1/logout',{publicKey:true,token:c.semad_access,method:'POST'});}catch{}}
+   const c=cookies(req);if(c.semad_access){try{await db.request('/auth/v1/logout?scope=local',{publicKey:true,token:c.semad_access,method:'POST'});}catch{}}
    setCookies(sessionCookies(null,url.protocol==='https:'));return respond({ok:true});
   }
   if(path==='/api/registrations'&&req.method==='POST'){
-   await rate('registration',8);const x=validateRegistration(await input(req));const r=await db.rpc('semad_register',{p_data:{...x,privacy:true}});
+   await rate('registration',60); // rede do campus e celulares dividem o mesmo IP
+   const body=await input(req),x=validateRegistration(body);
+   // Mesmo formulário e mesmo e-mail geram o mesmo código: repetir após perder a resposta devolve o comprovante. Só o e-mail não basta.
+   const id=createHmac('sha256',env.SUPABASE_SECRET_KEY).update('registration:'+body.key+':'+x.email).digest('hex').slice(0,32);
+   const r=await db.rpc('semad_register',{p_data:{...x,id,privacy:true}});
    if(r?.duplicate)throw err('Não foi criada outra inscrição. O cadastro original desse e-mail foi mantido.',409);
    if(!r?.id)throw err('O banco não confirmou a gravação. Tente novamente.',503);
    return respond(r,201);
@@ -63,12 +67,12 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
   if(path==='/api/session'&&req.method==='GET'){const u=await authenticate(req,db,env,setCookies);return respond({admin:true,email:u.email,emailReady:emailReady()});}
   if(path.startsWith('/api/admin/')){
    const u=await authenticate(req,db,env,setCookies);
-   if(path==='/api/admin/overview'&&req.method==='GET')return respond({...await db.rpc('semad_overview'),emailReady:emailReady()});
+   if(path==='/api/admin/overview'&&req.method==='GET')return respond({...await db.rpc('semad_overview'),activities,emailReady:emailReady()});
    if(path==='/api/admin/registrations'&&req.method==='GET'){
     const filter=url.searchParams.get('status')||'all';if(!['all','present','absent','unchecked'].includes(filter))throw err('Filtro inválido.');
     return respond(await db.rpc('semad_list',{p_activity:activity(url.searchParams.get('activity')),p_query:(url.searchParams.get('q')||'').slice(0,120),p_status:filter,p_page:Math.max(0,Math.min(10000,Math.floor(Number(url.searchParams.get('page'))||0)))}));
    }
-   if(path==='/api/admin/audit'&&req.method==='GET')return respond(await db.request('/rest/v1/semad_audit?select=action,subject,actor,created_at&order=created_at.desc&limit=100'));
+   if(path==='/api/admin/audit'&&req.method==='GET')return respond(await db.request('/rest/v1/semad_audit?select=action,subject,actor,created_at&action=neq.duplicate_blocked&order=created_at.desc&limit=100'));
    if(req.method!=='POST')throw err('Rota não encontrada.',404);
    const x=await input(req);activity(x.activity);
    if(path==='/api/admin/settings'){
@@ -86,7 +90,7 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
     const c=await db.rpc('semad_issue',{p_id:x.id,p_activity:x.activity,p_actor:u.email});
     if(!c?.id)throw err('O banco não confirmou a emissão.',503);
     if(x.action==='send'){
-     try{await sendEmail(env,c,activities.find(a=>a.id===x.activity),site);await db.rpc('semad_email_result',{p_id:c.id,p_state:'accepted',p_error:null,p_actor:u.email});}
+     try{await sendEmail(env,fetcher,c,activities.find(a=>a.id===x.activity),site);await db.rpc('semad_email_result',{p_id:c.id,p_state:'accepted',p_error:null,p_actor:u.email});}
      catch(e){await db.rpc('semad_email_result',{p_id:c.id,p_state:'failed',p_error:e.message?.slice(0,300)||'Falha no envio',p_actor:u.email});throw e;}
     }
     return respond({id:c.id,url:'/certificado/'+c.id,sent:x.action==='send'});
@@ -99,6 +103,9 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
    return respond(certificatePage(c,a,site||url.origin),200,'text/html; charset=utf-8',{'x-robots-tag':'noindex, nofollow'});
   }
   throw err('Página ou endpoint não encontrado.',404);
- }catch(e){return respond({message:e.status?e.message:'Ocorreu uma falha no servidor. Nenhuma operação foi confirmada. Tente novamente.'},e.status||500);}
+ }catch(e){
+  const message=e.status?e.message:'Ocorreu uma falha no servidor. Nenhuma operação foi confirmada. Tente novamente.',status=e.status||500;
+  return req.method==='GET'&&!new URL(req.url).pathname.startsWith('/api/')?respond(messagePage(message),status,'text/html; charset=utf-8'):respond({message},status);
+ }
  };
 }
