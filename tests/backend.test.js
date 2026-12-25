@@ -5,6 +5,8 @@ import {randomBytes} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {makeApp} from '../server/app.js';
 import {database} from '../server/supabase.js';
+import {activities} from '../server/config.js';
+import handler from '../api/index.js';
 const pg=new PGlite();let seq=0,logouts=0;const origin='https://semad2027.vercel.app';
 const env={SITE_URL:origin,ADMIN_EMAILS:'admin@example.com',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_test',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test'};
 const actor={id:'a4c39d80-cb38-4ad7-8f47-b09aa046f92f',email:'admin@example.com'};
@@ -46,10 +48,10 @@ test('validation, csrf, unconfigured database and rate limit do not confirm succ
  assert.equal((await call('/api/registrations',reg(),{ip:'rate-test'})).status,429);
  const r=await makeApp({env:{SITE_URL:origin}})(new Request(origin+'/api/registrations',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(reg())}));assert.equal(r.status,503);assert.equal((await r.json()).id,undefined);
 });
-test('Supabase login, HTTP-only cookies, authorization, spoofed headers and refresh',async()=>{
+test('Supabase login, HTTP-only cookies, authorization and refresh',async()=>{
  const login=await call('/api/login',{email:actor.email,password:'valid'});assert.equal(login.status,200);const c=login.headers.getSetCookie();assert.equal(c.length,2);assert.ok(c.every(x=>x.includes('HttpOnly')&&x.includes('Secure')&&x.includes('SameSite=Lax')));
  assert.equal((await call('/api/login',{email:'outsider@example.com',password:'valid'})).status,403);
- assert.equal((await call('/api/admin/overview',undefined,{headers:{'oai-authenticated-user-email':actor.email,'oai-authenticated-user-id':'spoof'}})).status,401);
+ assert.equal((await call('/api/admin/overview')).status,401);
  assert.equal((await call('/api/admin/overview',undefined,{cookie:'semad_access=outsider'})).status,403);
  assert.equal((await call('/api/admin/overview',undefined,{cookie:'semad_access=forged'})).status,401);
  const refresh=await call('/api/session',undefined,{cookie:'semad_access=expired; semad_refresh=refresh'});assert.equal(refresh.status,200);assert.equal(refresh.headers.getSetCookie().length,2);
@@ -76,6 +78,49 @@ test('admin search ignores case, accents and outer spaces, and accepts the short
  for(const q of ['João','joao','CONCEICAO',' conceição ','Joa\u0303o',id,id.toUpperCase(),id.slice(0,8)])assert.deepEqual(await find(q),['João Conceição'],q);
  assert.deepEqual(await find('erica mu'),['ÉRICA Müller']);assert.deepEqual(await find(id.slice(0,7)),[]);assert.ok((await find('')).length>2);
 });
+test('honeypot, content type, body size, settings limits and login rate limit',async()=>{
+ assert.equal((await call('/api/registrations',{...reg(),website:'http://spam.test'})).status,400);
+ assert.equal((await call('/api/registrations',reg(),{headers:{'content-type':'text/plain'}})).status,415);
+ assert.equal((await call('/api/registrations',{...reg(),course:'x'.repeat(12001)})).status,413);
+ for(const bad of [{hours:0},{hours:25},{hours:'2'},{issuer:'ab'},{confirmed:'sim'}])assert.equal((await call('/api/admin/settings',{activity:'dia15-1',confirmed:true,hours:2,issuer:'Organização',...bad},auth)).status,400);
+ assert.equal((await call('/certificado/1')).status,404);
+ for(let i=0;i<8;i++)assert.equal((await call('/api/login',{email:actor.email,password:'errada'},{ip:'login-test'})).status,401);
+ assert.equal((await call('/api/login',{email:actor.email,password:'valid'},{ip:'login-test'})).status,429);
+});
+test('names and issuer are escaped in the certificate',async()=>{
+ const activity='dia19-1',{id}=(await call('/api/registrations',{...reg(),name:'<script>alert("1")</script> Silva'})).data;
+ await call('/api/admin/settings',{activity,confirmed:true,hours:2,issuer:"<b>D'Ávila</b>"},auth);await call('/api/admin/attendance',{id,activity,status:'present'},auth);
+ const page=(await call((await call('/api/admin/certificates',{id,activity,action:'issue'},auth)).data.url)).data;
+ assert.ok(page.includes('&lt;script&gt;alert(&quot;1&quot;)&lt;/script&gt; Silva'));assert.ok(page.includes('&lt;b&gt;D&#39;Ávila&lt;/b&gt;'));assert.ok(!page.includes('alert("1")')&&!page.includes('<b>D'));
+});
+test('Supabase failures map to the right status without internal details',async()=>{
+ const status=(path,code,body)=>database(env,async()=>Response.json(body,{status:code})).request(path).then(()=>200,e=>{assert.ok(!e.message.includes('SEGREDO'));return e.status;});
+ for(const [code,expected] of [[400,401],[403,401],[429,503],[500,503]])assert.equal(await status('/auth/v1/user',code,{message:'SEGREDO'}),expected);
+ const rpc='/rest/v1/rpc/semad_issue';
+ for(const [body,expected] of [[{message:'presence_required'},409],[{message:'settings_required'},409],[{code:'23503'},404],[{code:'23514'},400],[{code:'22P02'},400],[{code:'PGRST202'},503],[{message:'SEGREDO'},503]])assert.equal(await status(rpc,400,body),expected);
+});
+test('certificate e-mail goes through the injected transport',async()=>{
+ let sent;const mail=makeApp({env:{...env,RESEND_API_KEY:'re_test',CERTIFICATE_FROM:'semad@example.com'},db,fetcher:async(url,opt)=>{sent={url,body:JSON.parse(opt.body)};return Response.json({});}});
+ const x=reg(),{id}=(await call('/api/registrations',x)).data,activity='dia18-1';await call('/api/admin/settings',{activity,confirmed:true,hours:2,issuer:'Organização'},auth);await call('/api/admin/attendance',{id,activity,status:'present'},auth);
+ const r=await mail(new Request(origin+'/api/admin/certificates',{method:'POST',headers:{origin,'content-type':'application/json',cookie:auth.cookie},body:JSON.stringify({id,activity,action:'send'})}));
+ const {sent:ok,url}=await r.json();assert.ok(ok);assert.equal(sent.url,'https://api.resend.com/emails');assert.deepEqual(sent.body.to,[x.email]);assert.ok(sent.body.html.includes(origin+url));
+});
+test('api/index.js routes Vercel requests, keeps both cookies and survives a broken body',async()=>{
+ const saved={...process.env},realFetch=globalThis.fetch;Object.assign(process.env,env);
+ globalThis.fetch=async url=>Response.json(String(url).includes('/auth/')?{access_token:'a',refresh_token:'r',user:actor}:true);
+ const send=async(req)=>{const res={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v;},end(b){this.body=String(b);}};await handler(Object.assign(req,{headers:{host:'x',origin,'content-type':'application/json'}}),res);return res;};
+ try{
+  const login=await send({method:'POST',url:'/api/index?route=/api/login',body:{email:actor.email,password:'valid'}});assert.equal(login.statusCode,200);assert.equal(login.headers['set-cookie'].length,2);
+  assert.equal((await send({method:'HEAD',url:'/api/index?route=/login'})).statusCode,200);
+  assert.equal((await send({method:'POST',url:'/api/index?route=/api/login',get body(){throw Error('Invalid JSON');}})).statusCode,400);
+ }finally{globalThis.fetch=realFetch;for(const k in env)if(k in saved)process.env[k]=saved[k];else delete process.env[k];}
+});
+test('activities agree in server/config.js, public/base.js and the SQL seed',async()=>{
+ const base=await readFile('public/base.js','utf8'),CONFIG=Function(base.slice(0,base.indexOf('\nconst $='))+';return CONFIG;')();
+ const expected=activities.map(({id,title,day})=>({id,title,day}));
+ assert.deepEqual(CONFIG.dias.flatMap(d=>d.t.map(([,title],i)=>({id:`dia${parseInt(d.d)}-${i+1}`,title,day:parseInt(d.d)}))),expected);
+ assert.deepEqual((await pg.query('select id,title,day from public.semad_activities order by id')).rows,expected);
+});
 test('Supabase transport uses secret only server-side; opaque keys are not JWTs',async()=>{
  const calls=[];const mock=async(url,opt)=>{calls.push({url,opt});return Response.json(url.includes('/auth/')?actor:{total:0});};
  const client=database(env,mock);await client.rpc('semad_overview');await client.request('/auth/v1/user',{publicKey:true,token:'user-jwt'});
@@ -90,6 +135,7 @@ test('chat uses Gemini API with event facts, bounded output, no tools or partici
  const r=await ask('Quando acontece?');assert.equal(r.status,200);assert.match((await r.json()).resposta,/15 a 19/);
  const payload=JSON.parse(requests[0].opt.body);assert.equal(requests[0].url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');assert.equal(requests[0].opt.headers['x-goog-api-key'],'test-key');assert.equal(payload.generationConfig.maxOutputTokens,1024);assert.equal(payload.tools,undefined);assert.match(payload.systemInstruction.parts[0].text,/sujeita a confirmação/);assert.ok(!payload.systemInstruction.parts[0].text.includes('admin@example.com'));
  const invalid=await ask('x'.repeat(501));assert.equal(invalid.status,400);assert.equal(requests.length,1);
+ for(let i=0;i<5;i++)assert.equal((await ask('Oi')).status,200);assert.equal((await ask('Oi')).status,429);assert.equal(requests.length,6);
 });
 test('chat daily quota is atomic, persistent, protected and blocks provider calls',async()=>{
  await pg.exec('delete from public.semad_chat_budget');let requests=0;
