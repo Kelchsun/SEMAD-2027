@@ -101,7 +101,7 @@ cf.onsubmit=async e=>{e.preventDefault();const t=$("ci").value.trim();if(!t||cb)
  cb=false;$("cs").disabled=false;if(!small.matches)$("ci").focus()};
 // inscrição
 $("pv-r").textContent=CONFIG.privacidade.responsavel;$("pv-p").textContent=CONFIG.privacidade.retencao;
-const F=$("f"),ST=$("st"),GO=$("go");let busy=false;
+const F=$("f"),ST=$("st"),GO=$("go"),key=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>p2(b.toString(16))).join("");let busy=false;
 function stat(c,t){ST.className="st show "+c;ST.textContent=t;ST.focus()}
 function setErr(id,msg,el){$("e-"+id).textContent=msg?"Erro: "+msg:"";el.setAttribute("aria-invalid",!!msg)}
 function validate(){let first=null;const bad=(id,el,m)=>{setErr(id,m,el);if(m&&!first)first=el};
@@ -114,12 +114,12 @@ function validate(){let first=null;const bad=(id,el,m)=>{setErr(id,m,el);if(m&&!
 F.addEventListener("submit",async e=>{e.preventDefault();if(busy)return;ST.className="st";
  if(!validate())return;
  const d={name:F.nome.value.trim(),email:F.email.value.trim(),profile:F.perfil.value,course:F.curso.value.trim(),institution:F.instituicao.value.trim(),
-  interests:[...F.querySelectorAll("[name=temas]:checked")].map(x=>x.value),privacy:true,marketing:F.divulgacao.checked,website:F.site.value,elapsed:performance.now()};
+  interests:[...F.querySelectorAll("[name=temas]:checked")].map(x=>x.value),privacy:true,marketing:F.divulgacao.checked,website:F.site.value,key,elapsed:performance.now()};
  if(!CONFIG.apiUrl){stat("info","Modo de demonstração: o servidor de inscrições não está configurado e nada foi gravado. Seus dados são válidos, mas a inscrição não foi registrada.");return}
  busy=true;GO.disabled=true;GO.textContent="Enviando…";
  try{const r=await fetch(CONFIG.apiUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
   let j={};try{j=await r.json()}catch{}
-  if(r.ok&&j.id){F.hidden=true;$("rc").classList.add("show");stepsDone();$("rc-id").textContent=j.id;$("rc-n").textContent=d.name;$("rc-e").textContent=d.email;$("rc").scrollIntoView({block:"center"})}
+  if(r.ok&&j.id){F.hidden=true;$("rc").classList.add("show");stepsDone();$("rc-id").textContent=j.id;$("rc-n").textContent=j.name;$("rc-e").textContent=d.email;$("rc").scrollIntoView({block:"center"})}
   else if(r.status===409)stat("bad","Este e-mail já está inscrito na SEMAD 2027. A inscrição original foi mantida. Se perdeu o comprovante, informe nome e e-mail à organização.");
   else if(r.status===422&&j.campos){for(const k in j.campos){const el=F[k];if($("e-"+k))setErr(k,j.campos[k],el)}stat("bad","Corrija os campos indicados e envie novamente.")}
   else if(r.status===429)stat("bad","Muitas tentativas. Aguarde alguns minutos e tente de novo.");

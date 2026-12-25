@@ -70,6 +70,16 @@ else{
    await inscrever();await page.locator('#st',{hasText:'já está inscrito'}).waitFor();
    assert.equal((await pg.query('select count(*)::int n from public.semad_registrations')).rows[0].n,1);
   });
+  await passo('resposta perdida: tentar de novo mostra o comprovante da inscrição já gravada',async()=>{
+   await page.clock.install({time:Date.now()+300000});await page.goto(site);await page.waitForTimeout(2000); // relógio 5 min adiantado
+   await page.fill('#nome','Outra Pessoa');await page.fill('#email','outra@example.com');await page.selectOption('#perfil',{index:1});await page.check('#priv');
+   await page.route('**/api/registrations',async r=>{await r.fetch();await r.abort();},{times:1});
+   await page.click('#go');await page.locator('#st',{hasText:'Falha de conexão'}).waitFor();
+   await page.click('#go');await page.locator('#rc.show').waitFor();
+   const {rows}=await pg.query("select id from public.semad_registrations where email='outra@example.com'");
+   assert.deepEqual(rows.map(r=>r.id),[await page.locator('#rc-id').innerText()]);
+   await pg.query("delete from public.semad_registrations where email='outra@example.com'");
+  });
   await passo('assistente responde',async()=>{
    await page.click('#co');await page.fill('#ci','Quando acontece?');await page.click('#cs');
    await page.locator('#cl',{hasText:'15 a 19 de março de 2027'}).waitFor();

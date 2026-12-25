@@ -1,6 +1,7 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {makeApp} from '../server/app.js';
 import {database} from '../server/supabase.js';
@@ -18,7 +19,7 @@ const db={async rpc(name,data={}){assert.match(name,/^semad_[a-z_]+$/);const val
 const app=makeApp({env,db});
 async function call(path,data,{cookie='',ip,origin:requestOrigin=origin,headers={}}={}){const r=await app(new Request(origin+path,{method:data?'POST':'GET',headers:{origin:requestOrigin,'content-type':'application/json','x-vercel-forwarded-for':ip||String(++seq),cookie,...headers},body:data?JSON.stringify(data):undefined}));const text=await r.text();return {status:r.status,headers:r.headers,data:r.headers.get('content-type').startsWith('application/json')?JSON.parse(text):text};}
 const auth={cookie:'semad_access=valid'};
-const reg=()=>({name:'Pessoa de Teste',email:`p${++seq}@example.com`,profile:'Estudante da UFRRJ',privacy:true,marketing:false,interests:[],elapsed:10000});
+const reg=()=>({name:'Pessoa de Teste',email:`p${++seq}@example.com`,profile:'Estudante da UFRRJ',privacy:true,marketing:false,interests:[],elapsed:10000,key:randomBytes(16).toString('hex')});
 before(async()=>{await pg.exec('create role anon; create role authenticated; create role service_role bypassrls;');const sql=await readFile('supabase/01-schema.sql','utf8');await pg.exec(sql);await pg.exec(sql);const chatSql=await readFile('supabase/02-chat.sql','utf8');await pg.exec(chatSql);await pg.exec(chatSql);});
 after(()=>pg.close());
 test('migration idempotence, no anonymous or authenticated table/RPC access',async()=>{
@@ -26,7 +27,19 @@ test('migration idempotence, no anonymous or authenticated table/RPC access',asy
  for(const role of ['anon','authenticated']){await pg.exec('set role '+role);try{await assert.rejects(()=>pg.query('select * from public.semad_registrations'),/permission denied/);await assert.rejects(()=>pg.query('select public.semad_overview()'),/permission denied/);}finally{await pg.exec('reset role');}}
  await pg.exec('set role service_role');assert.ok((await pg.query('select public.semad_overview() x')).rows[0].x);await pg.exec('reset role');
 });
-test('registration confirms persistence, normalization and duplicate concurrent attempts',async()=>{const x=reg();x.email='Mixed@Example.com ';const results=await Promise.all([call('/api/registrations',x),call('/api/registrations',{...x,email:'mixed@example.com'})]);assert.deepEqual(results.map(x=>x.status).sort(),[201,409]);assert.equal((await pg.query("select count(*) n from public.semad_registrations where email='mixed@example.com'")).rows[0].n,1);assert.equal((await db.rpc('semad_overview')).duplicates,1);});
+test('registration confirms persistence, normalization and duplicate concurrent attempts',async()=>{const x=reg();x.email='Mixed@Example.com ';const results=await Promise.all([call('/api/registrations',x),call('/api/registrations',{...x,key:reg().key,email:'mixed@example.com'})]);assert.deepEqual(results.map(x=>x.status).sort(),[201,409]);assert.equal((await pg.query("select count(*) n from public.semad_registrations where email='mixed@example.com'")).rows[0].n,1);assert.equal((await db.rpc('semad_overview')).duplicates,1);});
+test('retry from the same form returns the same receipt; the e-mail alone never does',async()=>{
+ const x=reg(),first=await call('/api/registrations',x);assert.equal(first.status,201);
+ const again=await call('/api/registrations',{...x,name:'Nome Alterado'});assert.equal(again.status,201);assert.deepEqual(again.data,first.data);
+ const other=await call('/api/registrations',{...x,key:reg().key});assert.equal(other.status,409);assert.ok(!JSON.stringify(other.data).includes(first.data.id));
+ const same=await call('/api/registrations',{...x,email:'outro-'+x.email});assert.equal(same.status,201);assert.notEqual(same.data.id,first.data.id);
+ for(const key of [undefined,'','x'.repeat(32),{}])assert.equal((await call('/api/registrations',{...reg(),key})).status,400);
+ assert.equal((await pg.query('select count(*) n from public.semad_registrations where email=$1',[x.email])).rows[0].n,1);
+});
+test('minimum time uses elapsed time, never the device clock',async()=>{
+ const {elapsed,...x}=reg();assert.equal((await call('/api/registrations',{...x,elapsed,startedAt:Date.now()+300000})).status,201);
+ for(const bad of [undefined,1000,'9999'])assert.equal((await call('/api/registrations',{...x,elapsed:bad})).status,400);
+});
 test('validation, csrf, unconfigured database and rate limit do not confirm success',async()=>{
  const x=reg();assert.equal((await call('/api/registrations',{...x,privacy:false})).status,400);assert.equal((await call('/api/registrations',{...x,email:'invalid'})).status,400);assert.equal((await call('/api/registrations',x,{origin:'https://attacker.test'})).status,403);
  for(let i=0;i<60;i++)assert.equal((await call('/api/registrations',{...reg(),privacy:false},{ip:'rate-test'})).status,400);

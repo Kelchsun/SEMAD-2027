@@ -40,9 +40,11 @@ create or replace function public.semad_register(p_data jsonb) returns jsonb lan
 declare r public.semad_registrations;
 begin
  if p_data->>'privacy' is distinct from 'true' then raise exception 'privacy_required'; end if;
- insert into public.semad_registrations(name,email,profile,course,institution,interests,marketing)
- values(p_data->>'name',lower(btrim(p_data->>'email')),p_data->>'profile',coalesce(p_data->>'course',''),coalesce(p_data->>'institution',''),coalesce(p_data->'interests','[]'::jsonb),coalesce((p_data->>'marketing')::boolean,false))
- on conflict(edition,email) do nothing returning * into r;
+ insert into public.semad_registrations(id,name,email,profile,course,institution,interests,marketing)
+ values(coalesce((p_data->>'id')::uuid,gen_random_uuid()),p_data->>'name',lower(btrim(p_data->>'email')),p_data->>'profile',coalesce(p_data->>'course',''),coalesce(p_data->>'institution',''),coalesce(p_data->'interests','[]'::jsonb),coalesce((p_data->>'marketing')::boolean,false))
+ on conflict do nothing returning * into r;
+ -- O id vem do servidor e só se repete quando o mesmo formulário reenvia o mesmo e-mail.
+ if r.id is null then select * into r from public.semad_registrations where id=(p_data->>'id')::uuid and email=lower(btrim(p_data->>'email')); end if;
  if r.id is null then
   insert into public.semad_audit(action,subject,actor) values('duplicate_blocked','edition:2027','form');
   return jsonb_build_object('duplicate',true);

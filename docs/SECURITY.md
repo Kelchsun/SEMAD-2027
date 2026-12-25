@@ -23,6 +23,7 @@ Este site guarda dados de pessoas reais. Na dúvida entre conveniência e prote�
 - Toda rota `/api/admin/` passa por `authenticate`, que confere a sessão no Supabase e o e-mail em `ADMIN_EMAILS`.
 - Todo POST exige a origem de `SITE_URL` e JSON. Cookies de sessão são HttpOnly, SameSite=Lax e Secure em HTTPS.
 - Presença e condições são conferidas dentro do banco (`semad_issue`), não só na tela.
+- Repetir a inscrição só devolve o código a quem tem a chave aleatória do formulário original. Saber o e-mail não basta.
 - Limites de tentativa ficam no banco e guardam o IP só como HMAC.
 - O Gemini nunca recebe cadastros e não tem ferramentas.
 - Dado de participante é escapado antes de virar HTML (`esc` no painel, `enc` no servidor).

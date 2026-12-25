@@ -51,7 +51,10 @@ export function makeApp({env=process.env,fetcher=fetch,db:injectedDB}={}){
   }
   if(path==='/api/registrations'&&req.method==='POST'){
    await rate('registration',60); // rede do campus e celulares dividem o mesmo IP
-   const x=validateRegistration(await input(req));const r=await db.rpc('semad_register',{p_data:{...x,privacy:true}});
+   const body=await input(req),x=validateRegistration(body);
+   // Mesmo formulário e mesmo e-mail geram o mesmo código: repetir após perder a resposta devolve o comprovante. Só o e-mail não basta.
+   const id=createHmac('sha256',env.SUPABASE_SECRET_KEY).update('registration:'+body.key+':'+x.email).digest('hex').slice(0,32);
+   const r=await db.rpc('semad_register',{p_data:{...x,id,privacy:true}});
    if(r?.duplicate)throw err('Não foi criada outra inscrição. O cadastro original desse e-mail foi mantido.',409);
    if(!r?.id)throw err('O banco não confirmou a gravação. Tente novamente.',503);
    return respond(r,201);
